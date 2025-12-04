@@ -9,7 +9,6 @@ We use:
 - **Next.js + TypeScript**
 
 You may use your own free Supabase project.
-
 ---
 
 ## Overview
@@ -165,3 +164,23 @@ Write **8–12 lines** describing how you would implement a Stripe Checkout flow
 3. Share the link.
 
 Good luck.
+
+## Stripe Answer
+
+To implement a Stripe Checkout flow for an application fee:
+
+1. **Create payment_requests row:** When a user clicks "Pay Application Fee", insert a row in `payment_requests` table with `application_id`, `amount`, `currency`, and `status: 'pending'`.
+
+2. **Create Stripe Checkout Session:** Call `stripe.checkout.sessions.create()` with the fee amount, success/cancel URLs, and store `application_id` in the session's metadata field for tracking.
+
+3. **Store session data:** Save the returned `checkout_session_id` and `checkout_url` in the `payment_requests` row, then redirect the user to the Stripe checkout page.
+
+4. **Handle webhook events:** Set up a webhook endpoint (`/api/webhooks/stripe`) to listen for `checkout.session.completed` events. Verify the webhook signature using Stripe's library to ensure authenticity.
+
+5. **Process successful payment:** Extract the `session.id` and `application_id` from metadata. Update `payment_requests` set `status = 'paid'`, `paid_at = NOW()`, and store the `payment_intent_id`.
+
+6. **Update application workflow:** Trigger an update to `applications.stage = 'fee_paid'` and log a timeline event in `timeline_events` table noting the payment completion timestamp.
+
+7. **Send confirmation:** Use a transactional email service (SendGrid/Postmark) to send a payment receipt to the applicant with transaction details.
+
+8. **Handle failures:** Listen for `checkout.session.expired` webhooks to update `payment_requests.status = 'failed'` and notify admins or allow retry.

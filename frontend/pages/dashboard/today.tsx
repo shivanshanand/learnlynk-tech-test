@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "../../../lib/supabaseClient";
+import { supabase } from "../../lib/supabaseClient";
 
 type Task = {
   id: string;
@@ -19,18 +19,26 @@ export default function TodayDashboard() {
     setError(null);
 
     try {
-      // TODO:
-      // - Query tasks that are due today and not completed
-      // - Use supabase.from("tasks").select(...)
-      // - You can do date filtering in SQL or client-side
+      // Calculate today's date range (start and end of day in UTC)
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const tomorrow = new Date(today);
+      tomorrow.setDate(tomorrow.getDate() + 1);
 
-      // Example:
-      // const { data, error } = await supabase
-      //   .from("tasks")
-      //   .select("*")
-      //   .eq("status", "open");
+      // Query tasks due today that are not completed
+      const { data, error: fetchError } = await supabase
+        .from("tasks")
+        .select("*")
+        .gte("due_at", today.toISOString())
+        .lt("due_at", tomorrow.toISOString())
+        .neq("status", "completed")
+        .order("due_at", { ascending: true });
 
-      setTasks([]);
+      if (fetchError) {
+        throw fetchError;
+      }
+
+      setTasks(data || []);
     } catch (err: any) {
       console.error(err);
       setError("Failed to load tasks");
@@ -41,9 +49,18 @@ export default function TodayDashboard() {
 
   async function markComplete(id: string) {
     try {
-      // TODO:
-      // - Update task.status to 'completed'
-      // - Re-fetch tasks or update state optimistically
+      // Update task status to 'completed'
+      const { error: updateError } = await supabase
+        .from("tasks")
+        .update({ status: "completed" })
+        .eq("id", id);
+
+      if (updateError) {
+        throw updateError;
+      }
+
+      // Re-fetch tasks to update the UI
+      await fetchTasks();
     } catch (err: any) {
       console.error(err);
       alert("Failed to update task");
